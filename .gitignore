@@ -1,0 +1,22 @@
+# Environment & secrets
+.env
+.env.*
+
+# Logs
+*.log
+npm-debug.log*
+
+# Dependencies
+node_modules/
+
+# Local n8n database, credentials, and runtime state
+.n8n/
+*.sqlite
+*.sqlite-*
+*.db
+database.sqlite*
+config
+crash.journal
+binaryData/
+nodes/
+ssh/

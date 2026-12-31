@@ -1,0 +1,465 @@
+{
+  "name": "Smart Inquiry Triage & Auto-Drafter",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "Customer Support Inquiry",
+        "formDescription": "Submit your question and our AI triage system will route and draft a reply",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Name",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Email",
+              "fieldType": "email",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Message",
+              "fieldType": "textarea",
+              "placeholder": "Describe your issue or question...",
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.8,
+      "position": [
+        0,
+        0
+      ],
+      "id": "fa435424-78b3-4ad2-ae2d-4f17001c7795",
+      "name": "On form submission",
+      "webhookId": "62a9e8e8-f04f-495a-ad6c-eaed6f7c2d14"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Grab the original customer data from Node 1\nconst formData = $('On form submission').first().json;\n\n// Grab Gemini's raw text output (matches content.parts[0].text)\nconst item = $input.first().json;\nlet rawText =\n  item?.content?.parts?.[0]?.text ??\n  item?.text ??\n  item?.response ??\n  '';\n\n// Clean markdown code fences if Gemini added any\nrawText = String(rawText)\n  .replace(/```json\\s*/gi, '')\n  .replace(/```\\s*/g, '')\n  .trim();\n\nlet parsed;\ntry {\n  parsed = JSON.parse(rawText);\n} catch (err) {\n  parsed = {\n    category: 'General',\n    urgency: 'Normal',\n    summary: 'Could not parse AI classification; routed to General for manual review.'\n  };\n}\n\nreturn [\n  {\n    json: {\n      Name: formData.Name,\n      Email: formData.Email,\n      Message: formData.Message,\n      category: parsed.category || 'General',\n      urgency: parsed.urgency || 'Normal',\n      summary: parsed.summary || 'No summary provided.'\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        576,
+        0
+      ],
+      "id": "0672cb7b-8a6b-437e-8f79-0cc45022a970",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.category }}",
+                    "rightValue": "Technical",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "a4eb1315-e3e0-4f91-8484-661758d09c85"
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Technical"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "ab27b785-3f9e-4b61-b191-19610df7a755",
+                    "leftValue": "={{ $json.category }}",
+                    "rightValue": "Billing",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Billing"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        800,
+        0
+      ],
+      "id": "09a5a2e5-8300-4ee8-8a06-258d35280976",
+      "name": "Switch"
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-3.5-flash-lite",
+          "mode": "list",
+          "cachedResultName": "Gemini 3.5 Flash Lite"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=You are a senior Billing Support Specialist.\nDraft a polite, empathetic, and clear reply email to the customer below.\n\nGuidelines:\n- Acknowledge the urgency and apologize sincerely for the inconvenience.\n- Reassure them that duplicate charges are being prioritized for verification/refund and that dashboard access is being checked.\n- Ask for the last 4 digits of the payment method or transaction ID if needed to speed up resolution (never ask for full card numbers or passwords).\n- Keep it concise (under 150 words) and end with a professional sign-off from \"Support Team\".\n- Return ONLY the drafted email body (plus a clear Subject line at the top).\n\nCustomer Name: {{ $json.Name }}\nCategory: {{ $json.category }}\nUrgency: {{ $json.urgency }}\nIssue Summary: {{ $json.summary }}\nOriginal Message: {{ $json.Message }}"
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        1024,
+        16
+      ],
+      "id": "2460c53e-e024-4374-9991-5021dbfd2d9e",
+      "name": "Draft Billing Reply",
+      "retryOnFail": true,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "googlePalmApi": {
+          "id": "3WxJxAC7imYBADEy",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-3.5-flash-lite",
+          "mode": "list",
+          "cachedResultName": "Gemini 3.5 Flash Lite"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=You are a senior Technical Support Engineer.\nDraft a polite, empathetic, and clear reply email to the customer below.\n\nGuidelines:\n- Acknowledge the issue and apologize for the disruption.\n- Reassure them that the engineering/support team is actively investigating the technical problem.\n- Ask for helpful debugging details if not already provided (e.g., browser/OS, exact error message, or a screenshot).\n- Never ask for passwords, API keys, or sensitive credentials.\n- Keep it concise (under 150 words) and end with a professional sign-off from \"Support Team\".\n- Return ONLY the drafted email body (plus a clear Subject line at the top).\n\nCustomer Name: {{ $json.Name }}\nCategory: {{ $json.category }}\nUrgency: {{ $json.urgency }}\nIssue Summary: {{ $json.summary }}\nOriginal Message: {{ $json.Message }}"
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        1024,
+        -128
+      ],
+      "id": "6614a510-8d5d-4062-9c94-e531a0a5bcdd",
+      "name": "Draft Technical Reply",
+      "retryOnFail": true,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "googlePalmApi": {
+          "id": "3WxJxAC7imYBADEy",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-3.5-flash-lite",
+          "mode": "list",
+          "cachedResultName": "Gemini 3.5 Flash Lite"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=You are a friendly Customer Support Specialist.\nDraft a helpful, clear, and concise reply email addressing the customer's general inquiry below.\n\nGuidelines:\n- Thank them for reaching out.\n- Address their question politely and note that a team member will follow up if any extra details are needed.\n- Keep it concise (under 150 words) and end with a professional sign-off from \"Support Team\".\n- Return ONLY the drafted email body (plus a clear Subject line at the top).\n\nCustomer Name: {{ $json.Name }}\nCategory: {{ $json.category }}\nUrgency: {{ $json.urgency }}\nIssue Summary: {{ $json.summary }}\nOriginal Message: {{ $json.Message }}"
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        1024,
+        160
+      ],
+      "id": "1729267f-6677-41d8-aff5-252316fdefef",
+      "name": "Draft General Reply",
+      "retryOnFail": true,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "googlePalmApi": {
+          "id": "3WxJxAC7imYBADEy",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "d5256fd7-55a0-4899-b98b-4331685e268d",
+              "name": "customer_name",
+              "value": "={{ $('Code in JavaScript').item.json.Name }}",
+              "type": "string"
+            },
+            {
+              "id": "338ea5b5-538b-4ea3-983a-b56094d74e57",
+              "name": "customer_email",
+              "value": "={{ $('Code in JavaScript').item.json.Email }}",
+              "type": "string"
+            },
+            {
+              "id": "5156f0fb-0831-4d02-bba7-e531d85349cf",
+              "name": "category",
+              "value": "={{ $('Code in JavaScript').item.json.category }}",
+              "type": "string"
+            },
+            {
+              "id": "b1177848-9927-4de9-ac14-32a891330386",
+              "name": "urgency",
+              "value": "={{ $('Code in JavaScript').item.json.urgency }}",
+              "type": "string"
+            },
+            {
+              "id": "db938dd6-dad0-47eb-9881-bab9fe508e7f",
+              "name": "draft_reply",
+              "value": "={{ $json.content.parts.map(p => p.text).join('') }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1328,
+        16
+      ],
+      "id": "4c0709d6-bf37-4226-b988-c546dfc42620",
+      "name": "Edit Fields"
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-3.5-flash-lite",
+          "mode": "list",
+          "cachedResultName": "Gemini 3.5 Flash Lite"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=You are a strict customer support triage classifier.\nAnalyze the inquiry below and return ONLY valid JSON with no markdown, no code fences, and no extra explanation.\n\nRequired JSON format:\n{\n  \"category\": \"Technical\" | \"Billing\" | \"General\",\n  \"urgency\": \"High\" | \"Normal\",\n  \"summary\": \"One-sentence summary of the issue\"\n}\n\nCustomer Name: {{ $json.Name }}\nCustomer Email: {{ $json.Email }}\nMessage: {{ $json.Message }}"
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "ddf80e9d-e94f-4b92-bf1c-5898da21172f",
+      "name": "Classify Inquiry",
+      "retryOnFail": true,
+      "waitBetweenTries": 2000,
+      "credentials": {
+        "googlePalmApi": {
+          "id": "3WxJxAC7imYBADEy",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "draft",
+        "subject": "=Re: Your {{ $json.category }} Support Request ({{ $json.urgency }} Priority)",
+        "message": "={{ $json.draft_reply }}",
+        "options": {
+          "sendTo": "={{ $json.customer_email }}"
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1421.8886894075404,
+        16
+      ],
+      "id": "0bec45a0-df3d-4718-a1e9-c15bebb678ca",
+      "name": "Create a draft",
+      "webhookId": "9106f089-6eb1-4df3-8bc4-13a748764290",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "ZAEsvcNB0nhIbkmv",
+          "name": "Gmail account"
+        }
+      }
+    }
+  ],
+  "pinData": {
+    "On form submission": [
+      {
+        "json": {
+          "Name": "Arjun",
+          "Email": "arjun@example.com",
+          "Message": "My payment was deducted twice for the monthly plan and I still cannot access my dashboard.",
+          "submittedAt": "2026-12-30T04:32:06.665-05:00",
+          "formMode": "test"
+        },
+        "pairedItem": {
+          "item": 0
+        }
+      }
+    ]
+  },
+  "connections": {
+    "On form submission": {
+      "main": [
+        [
+          {
+            "node": "Classify Inquiry",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Switch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch": {
+      "main": [
+        [
+          {
+            "node": "Draft Technical Reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Draft Billing Reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Draft General Reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Draft Billing Reply": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classify Inquiry": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Draft Technical Reply": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Draft General Reply": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "Create a draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "bb72fc34-9918-4611-832b-236a9add961f",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "ab823d8d85f132790693f870a7c38141039f89908648e9594147a35d5f5ae176"
+  },
+  "nodeGroups": [],
+  "id": "dNdepbsPC1yCemTU",
+  "tags": []
+}
