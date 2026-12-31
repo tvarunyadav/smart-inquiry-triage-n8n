@@ -1,0 +1,7 @@
+How to Run Smart Inquiry Triage & Auto-Drafter Manually (PowerShell):
+
+="D:\n8n-triage"
+npx n8n
+
+Then open: http://localhost:5678
+(Or simply double-click start-n8n.bat to launch automatically.)
